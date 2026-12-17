@@ -1,0 +1,11 @@
+loguru
+pyvista
+rich
+scipy
+tensorboard
+tensordict
+tqdm
+tyro
+vtk
+wandb
+nicegui==2.22.2

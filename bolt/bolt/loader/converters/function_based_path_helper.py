@@ -1,0 +1,137 @@
+import opensim as osim
+
+from math import comb
+from bolt.consts import MAX_POLY_NUM_DOFS, MAX_POLY_ORDER
+from bolt.types import PolyInts
+from bolt.loader.converters.osim_types import OSimType
+from bolt.loader.converters.converted_objects import MuscleFunctionPathData, USE_POINT_PATH, PADDED_DOF
+from bolt.loader.converters.muscle_helper import get_muscles
+from bolt.loader.converters.python_util import remove_slash_prefix, pad_list, exclusive_scan
+from bolt.loader.converters.property_helper import extract_vector
+
+
+def parse_function_based_paths(
+        model_path: str,
+        function_based_path_file: str
+) -> list[MuscleFunctionPathData]:
+    """ Converts the muscle paths in the given model to function-based paths using the provided file """
+    muscle_function_path_data = []
+
+    # Load the model and process it with the FunctionBasedPath processor
+    processor = osim.ModelProcessor(model_path)
+    processor.append(osim.ModOpReplacePathsWithFunctionBasedPaths(function_based_path_file))
+    model = processor.process()
+
+    # Now fetch the muscle paths
+    muscles = get_muscles(model)
+    for muscle in muscles:
+        muscle = OSimType.Muscle.safeDownCast(muscle)
+        muscle_path = OSimType.FunctionBasedPath.safeDownCast(muscle.getPath())
+        # We weren't given a function based path for this muscle, resort to point path
+        if muscle_path is None:
+            muscle_function_path_data.append(USE_POINT_PATH)
+            continue
+
+        muscle_name = muscle.getName()
+        muscle_path_name = f"{muscle_name}_{muscle_path.getName()}"
+
+        # Dependent coordinates
+        coordinates = muscle_path.getCoordinatePaths()
+        coordinates = [remove_slash_prefix(coord) for coord in coordinates]
+        # Coefficients
+        length_function = muscle_path.get_length_function()
+        length_function = OSimType.MultivariatePolynomialFunction.safeDownCast(length_function)
+        coefficients = extract_vector(length_function.get_coefficients())
+        dimension = length_function.getDimension()
+        order = length_function.getOrder()
+
+        # some checks
+        num_expected_terms = comb(dimension + order, order)
+        if len(coefficients) != num_expected_terms:
+            raise ValueError(f"Num coefficients {len(coefficients)} does not match expected {num_expected_terms}")
+        if dimension > MAX_POLY_NUM_DOFS:
+            raise ValueError(f"Polynomial dimension {dimension} is greater than max supported {MAX_POLY_NUM_DOFS}")
+        if order > MAX_POLY_ORDER:
+            raise ValueError(f"Polynomial order {order} is greater than max supported {MAX_POLY_ORDER}")
+        # (dimension, order) pairs without a generated evaluator are rejected when the path kernels are built
+
+        # Pad everything to the max dimension and order
+        coordinates = pad_list(coordinates, target_length=MAX_POLY_NUM_DOFS, pad_value=PADDED_DOF)
+
+        muscle_function_path_data.append(
+            MuscleFunctionPathData(
+                name=muscle_path_name,
+                coordinates=coordinates,
+                coefficients=coefficients,
+                dimension=dimension,
+                order=order,
+            )
+        )
+    return muscle_function_path_data
+
+
+def path_type_to_muscle(
+        muscle_function_paths: list[MuscleFunctionPathData]
+) -> tuple[list[int], tuple[tuple[int]], tuple[tuple[int, int]]]:
+    """
+    Get mapping from (point | function) id to muscle id
+    This function decides what type of path each muscle should use.
+    Returns the point-path muscles, the function-path muscles grouped by (dimension, order), and each group's
+    (dimension, order)
+    """
+    # We're going to group up the function paths so that the same (dim, order) are evaluated togeter
+    point_paths = []
+    function_paths = {}
+
+    for i, muscle_path in enumerate(muscle_function_paths):
+        if muscle_path == USE_POINT_PATH:
+            point_paths.append(i)
+        else:
+            key = (muscle_path.dimension, muscle_path.order)
+            if key not in function_paths:
+                function_paths[key] = []
+            function_paths[key].append(i)
+
+    return point_paths, tuple(function_paths.values()), tuple(function_paths.keys())
+
+
+def get_fn_path_term_coeffs(muscle_function_paths: list[MuscleFunctionPathData]) -> list[float]:
+    """ Gets the coefficients of the polynomial terms for all the muscle function paths """
+    coeffs = []
+    for muscle_path in muscle_function_paths:
+        coeffs.extend(muscle_path.coefficients)
+    return coeffs
+
+
+def compute_fn_path_term_start_and_count(
+        muscle_function_paths: list[MuscleFunctionPathData]
+) -> tuple[
+    list[int], list[int]]:
+    """ Computes the start index and count of polynomial terms for each muscle function path """
+    term_count = [len(muscle_path.coefficients) for muscle_path in muscle_function_paths]
+    term_start = exclusive_scan(term_count)
+    return term_start, term_count
+
+
+def get_fn_term_adr(
+        muscle_function_paths: list[MuscleFunctionPathData],
+        ordering: dict[str, int]
+) -> list[PolyInts]:
+    """ Gets the addresses of the coordinates for each muscle function path """
+    term_fn_adr = []
+
+    def _convert_coord_to_adr(c: str) -> int:
+        if c == PADDED_DOF:
+            return 0
+        elif c in ordering:
+            return ordering[c]
+        else:
+            raise ValueError(f"Coordinate {c} in muscle function path not found in ordering")
+
+    for muscle_path in muscle_function_paths:
+        coord_adr = [_convert_coord_to_adr(c) for c in muscle_path.coordinates]
+        term_fn_adr.append(PolyInts(*coord_adr))
+
+    return term_fn_adr
+
+

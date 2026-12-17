@@ -1,0 +1,74 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.warp_cache/
+
+# Generated at runtime
+opensim.log
+kinematic_tree.png
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+.installed.cfg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Virtualenvs
+.venv/
+venv/
+env/
+ENV/
+
+# --- Editors / IDEs ---
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# --- Training outputs ---
+models/
+wandb/
+runs/
+slurm_exp/
+dashboard/trajectories/**
+dashboard/data/
+
+# --- Simulation / analysis artifacts ---
+# Trajectories, frame dumps and analytics PDFs produced by LoggedSim / deploy.py.
+# These are outputs -- regenerate them, don't commit them.
+*.log
+*.pdf
+*.json.gz
+*.blend
+*.blend1
+
+# Warp / JAX caches
+.cache/
+warp_cache*/
+
+
