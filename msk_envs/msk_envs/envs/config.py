@@ -201,7 +201,7 @@ class EnvConfigSprinter_p2(EnvConfig):
     muscle_multiplier: float = 2.0
     muscle_v_max: float = 12.0
     armature: float = 1e-3
-    integrator_accuracy: float = 1.0    
+    integrator_accuracy: float = 0.01    
 
 
 EnvConfigUnion = Union[
