@@ -4,7 +4,7 @@ from typing import Literal
 
 @dataclass
 class TD3Config:
-    num_envs: int = 512#4096
+    num_envs: int = 4096
     """number of parallel environments"""
 
     num_learning_iterations: int = 150000
@@ -34,7 +34,7 @@ class TD3Config:
     tau: float = 0.1
     """the soft update coefficient """
 
-    batch_size: int = 64#8192
+    batch_size: int = 8192
     """the batch size of sample from the replay memory"""
 
     learning_starts: int = 10
