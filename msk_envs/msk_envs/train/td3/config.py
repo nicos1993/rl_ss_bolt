@@ -81,7 +81,7 @@ class TD3Config:
     gsde_steps: int = 10
     """ number of steps to sample new noise for gSDE """
 
-    compile: bool = False#True
+    compile: bool = True
     """whether to use torch.compile."""
     compile_mode: str = "reduce-overhead"  # "max-autotune" can fail on some GPU architectures
     compile_backend: str = "inductor"  # "eager" is slower but safer
